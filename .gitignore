@@ -1,0 +1,43 @@
+# Go build artifacts
+*/main
+*/*.exe
+*/*.dll
+*/*.so
+*/*.dylib
+*/vendor/
+*/dist/
+
+# Docker
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+tmp/
+temp/
+
+# Grafana data (if persisted locally)
+grafana/data/
+
+# Prometheus data (if persisted locally) 
+prometheus/data/

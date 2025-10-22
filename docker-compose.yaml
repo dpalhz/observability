@@ -1,0 +1,127 @@
+name: localdev
+services:
+  # log aggregator
+  loki:
+    command: -config.file=/etc/loki/local-config.yaml
+    container_name: localloki
+    image: grafana/loki:3.5.5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # visualization tool
+  grafana:
+    container_name: localgrafana
+    depends_on:
+      - loki
+    image: grafana/grafana:12.2-ubuntu
+    ports:
+      - 3000:3000
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # monitoring system
+  prometheus:
+    container_name: localprometheus
+    image: quay.io/prometheus/prometheus:v2.53.5
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    depends_on:
+      - otel-collector
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # tracing system
+  jaeger:
+    container_name: localjaeger
+    image: jaegertracing/all-in-one:1.60
+    ports:
+      - 16686:16686
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # OpenTelemetry collector
+  otel-collector:
+    container_name: localotel
+    image: otel/opentelemetry-collector-contrib:0.136.0
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    user: "0:0"
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    depends_on:
+      - loki
+      - jaeger
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # microservices
+  todo_service:
+    container_name: localtodoservice
+    build:
+      context: ./todo_service
+      dockerfile: Dockerfile
+    ports:
+      - 8081:8080
+    depends_on:
+      - prometheus
+      - loki
+      - otel-collector
+    environment:
+      - GIN_MODE=release
+      - PORT=8080
+      - USER_SERVICE_BASE_PATH=http://user_service:8080
+      - SERVICE_NAME=todo_service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  user_service:
+    container_name: localuserservice
+    build:
+      context: ./user_service
+      dockerfile: Dockerfile
+    ports:
+      - 8082:8080
+    depends_on:
+      - prometheus
+      - loki
+      - otel-collector
+    environment:
+      - GIN_MODE=release
+      - PORT=8080
+      - SERVICE_NAME=user_service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  grafana_data: {}
+  prometheus_data: {}
